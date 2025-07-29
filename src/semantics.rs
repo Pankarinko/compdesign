@@ -1,3 +1,5 @@
+/* This is also kind of ugly but it's okay for now */
+
 use std::{
     collections::{HashMap, HashSet},
     iter,

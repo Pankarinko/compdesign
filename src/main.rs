@@ -8,10 +8,7 @@ use lalrpop_util::lalrpop_mod;
 //use semantics::{decl_check, return_check};
 use tokenizer::{Token, tokenize};
 
-use crate::{
-    code_gen::create_binary, coloring::color_func, ir::translate_to_ir, liveness::analyze_func,
-    semantics::check_semantics,
-};
+use crate::semantics::check_semantics;
 
 /*use crate::{
     code_gen::create_binary,
@@ -26,12 +23,8 @@ lalrpop_mod!(
 );
 
 pub mod ast;
-pub mod code_gen;
-pub mod coloring;
+//pub mod code_gen;
 pub mod elaboration;
-pub mod instruction_selection;
-pub mod ir;
-pub mod liveness;
 pub mod semantics;
 //pub mod ssa;
 pub mod tokenizer;
@@ -84,12 +77,7 @@ fn main() {
         exit(7)
     }
     let funcs = check_semantics(ast);
-    //println!("{:#?}", funcs);
 
-    let mut program_in_ir = translate_to_ir(funcs);
-    //println!("{:#?}", program_in_ir);
-
-    //println!("{:#?}", program_in_ir);
-    let string = args.next().unwrap().to_os_string();
-    create_binary(&mut program_in_ir, string);
+    /*let string = args.next().unwrap().to_os_string();
+    create_binary(&mut program_in_ir, string);*/
 }
