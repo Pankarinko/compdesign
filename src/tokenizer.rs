@@ -9,11 +9,15 @@ pub enum Token<'a> {
     StatementEnd,
     ParenthOpen,
     ParenthClose,
+    BracketOpen,
+    BracketClose,
     BraceOpen,
     BraceClose,
     TernaryIf,
     TernaryThen,
     Comma,
+    Arrow,
+    Dot,
     Keyword(Keyword),
 }
 
@@ -134,6 +138,11 @@ pub fn tokenize<'a>(
                 i += 1;
                 continue;
             }
+            b'.' => {
+                tokens.push(Token::Dot);
+                i += 1;
+                continue;
+            }
             b':' => {
                 tokens.push(Token::TernaryThen);
                 i += 1;
@@ -152,7 +161,10 @@ pub fn tokenize<'a>(
                 continue;
             }
             b'-' => {
-                if input_string[i + 1] == equals {
+                if input_string[i + 1] == b'>' {
+                    tokens.push(Token::Arrow);
+                    i += 2;
+                } else if input_string[i + 1] == equals {
                     tokens.push(Token::ArithmeticSymbolEqual(
                         ArithmeticSymbolEqual::MinusEqual,
                     ));
@@ -253,6 +265,16 @@ pub fn tokenize<'a>(
             }
             b'}' => {
                 tokens.push(Token::BraceClose);
+                i += 1;
+                continue;
+            }
+            b'[' => {
+                tokens.push(Token::BracketOpen);
+                i += 1;
+                continue;
+            }
+            b']' => {
+                tokens.push(Token::BracketClose);
                 i += 1;
                 continue;
             }
