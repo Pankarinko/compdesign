@@ -1,10 +1,9 @@
 
-use crate::ast::{Program, Function, ParamList, Param, ArgList, Call, Block, Control, Type, Statement, Exp, Decl, Simp, Asnop, Lvalue, Binop};
+use crate::ast::{Program, Function, Struct, Val, ProgramElem, ParamList, ArgList, Call, Block, Control, Type, Statement, Exp, Decl, Simp, Asnop, Lvalue, Binop};
 use crate::Token;
 use crate::tokenizer::Keyword;
 use crate::tokenizer::ArithmeticSymbolEqual;
 use crate::tokenizer::ArithmeticSymbol;
-
 
 grammar<'a>(input: &'a [u8]);
 
@@ -47,10 +46,14 @@ extern {
         ";" => Token::StatementEnd,
         "(" => Token::ParenthOpen,
         ")" => Token::ParenthClose,
+        "[" => Token::BracketOpen,
+        "]" => Token::BracketClose,
         "{" => Token::BraceOpen,
         "}" => Token::BraceClose,
         "?" => Token::TernaryIf,
         ":" => Token::TernaryThen,
+        "->" => Token::Arrow,
+        "." => Token::Dot,
         "struct" => Token::Keyword(Keyword::Struct),
         "if" => Token::Keyword(Keyword::If),
         "else" => Token::Keyword(Keyword::Else),
@@ -107,10 +110,14 @@ pub ControlNoIf: Control<'a> = {
     "return" <e:Exp> ";" => Control::Return(e),
 }
 
-pub Type: Type = {
+pub Type: Type<'a> = {
     "int" => Type::Int,
     "bool"  => Type::Bool,
+    "struct" <name:"ident"> => Type::Struct(name),
+    <t:Type> "*" => Type::Pointer(Box::new(t)),
+    <t:Type> "[" "]" => Type::Array(Box::new(t)),
 }
+
 
 pub Decl: Decl<'a> = {
     <t:Type> <name:"ident"> => Decl::Declare(t, name),
@@ -124,8 +131,20 @@ pub Simp: Simp<'a> = {
 }
 
 pub Lvalue: Lvalue<'a> = {
-    <name:"ident"> => Lvalue::Ident(name),
+    <name:"ident"> => Lvalue::Ident(name),   
     "(" <Lvalue> ")",
+} 
+
+pub DerefLvalue:  Lvalue<'a> = {
+    "*" <lvalue:DerefLvalue> => Lvalue::Deref(Box::new(lvalue)),
+    TopLvalue,
+}
+
+pub TopLvalue: Lvalue<'a> = {
+    <lvalue:TopLvalue> "." <name:"ident"> => Lvalue::SField((Box::new(lvalue), name)),
+    <lvalue:TopLvalue> "->" <name:"ident"> => Lvalue::PField((Box::new(lvalue), name)),
+    <lvalue:TopLvalue> "[" <exp:Exp> "]" => Lvalue::ArrElem((Box::new(lvalue), exp)),
+    Lvalue,
 }
 
 pub Asnop: Asnop = {
@@ -142,68 +161,81 @@ pub Asnop: Asnop = {
     ">>=" => Asnop::ARShift,
 }
 
-pub Exp: Exp<'a> = {
-    #[precedence(level="0")]
+pub Term: Exp<'a> = {
     "true" => Exp::True,
     "false" => Exp::False,
-    <call:Call> => Exp::Call(call),
-    "(" <TopExp> ")",
+    "NULL" => Exp::Null,
     <n:"num"> => Exp::Intconst(n),
     <name:"ident"> => Exp::Ident(name),
-    #[precedence(level="1")]  #[assoc(side="right")]
-    "-" <e:Exp> => Exp::Negative(Box::new(e)),
-    "!" <e:Exp> => Exp::Not(Box::new(e)),
-    "~" <e:Exp> => Exp::BitNot(Box::new(e)),
-    #[precedence(level="2")]  #[assoc(side="left")]
-    <e1:Exp> "*" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Mult, e2))),
-    <e1:Exp> "/" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Div, e2))),
-    <e1:Exp> "%" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Mod, e2))),
-    #[precedence(level="3")] #[assoc(side="left")]
-    <e1:Exp> "+" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Plus, e2))),
-    <e1:Exp> "-" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Minus, e2))),
-        #[precedence(level="4")] #[assoc(side="left")]
-    <e1:Exp> "<<" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::LShift, e2))),
-    <e1:Exp> ">>" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::RShift, e2))),
-    #[precedence(level="5")] #[assoc(side="left")]
-    <e1:Exp> "<" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::LessThan, e2))),
-    <e1:Exp> ">" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::GreaterThan, e2))),
-    <e1:Exp> "<=" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::LessEqual, e2))),
-    <e1:Exp> ">=" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::GreaterEqual, e2))),
-    #[precedence(level="6")] #[assoc(side="left")]
-    <e1:Exp> "==" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Equals, e2))),
-    <e1:Exp> "!=" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::NotEqual, e2))),
-        #[precedence(level="7")] #[assoc(side="left")]
-    <e1:Exp> "&" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::BitAnd, e2))),
-        #[precedence(level="8")] #[assoc(side="left")]
-    <e1:Exp> "^" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::BitXor, e2))),
-        #[precedence(level="9")] #[assoc(side="left")]
-    <e1:Exp> "|" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::BitOr, e2))),
-        #[precedence(level="10")] #[assoc(side="left")]
-    <e1:Exp> "&&" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::And, e2))),
-        #[precedence(level="11")] #[assoc(side="left")]
-    <e1:Exp> "||" <e2:Exp> => Exp::Arithmetic(Box::new((e1, Binop::Or, e2))),
-        #[precedence(level="12")] #[assoc(side="right")]
-    <e1:Exp> "?" <e2:TopExp> ":" <e3:Exp> => Exp::Ternary(Box::new((e1, e2, e3))),
+    "(" <Exp> ")",
+    <call:Call> => Exp::Call(call),
 }
 
 pub TopExp: Exp<'a> = {
+    <e1:TopExp> "[" <e2:Exp> "]" => Exp::ArrElem(Box::new((e1, e2))),
+    <e:TopExp> "->" <name:"ident"> => Exp::PField((Box::new(e), name)),
+    <e:TopExp> "." <name:"ident"> => Exp::SField((Box::new(e), name)),
+    Term
+}
+
+pub Exp: Exp<'a> = {
+    #[precedence(level="0")] 
+    "*" <e:Exp> => Exp::Deref(Box::new(e)),
+    "-" <e:Exp> => Exp::Negative(Box::new(e)),
+    "!" <e:Exp> => Exp::Not(Box::new(e)),
+    "~" <e:Exp> => Exp::BitNot(Box::new(e)),
+    #[precedence(level="3")]  #[assoc(side="left")]
+    <e1:Exp> "*" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Mult, e2))),
+    <e1:Exp> "/" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Div, e2))),
+    <e1:Exp> "%" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Mod, e2))),
+    #[precedence(level="4")] #[assoc(side="left")]
+    <e1:Exp> "+" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Plus, e2))),
+    <e1:Exp> "-" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Minus, e2))),
+    #[precedence(level="5")] #[assoc(side="left")]
+    <e1:Exp> "<<" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::LShift, e2))),
+    <e1:Exp> ">>" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::RShift, e2))),
+    #[precedence(level="6")] #[assoc(side="left")]
+    <e1:Exp> "<" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::LessThan, e2))),
+    <e1:Exp> ">" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::GreaterThan, e2))),
+    <e1:Exp> "<=" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::LessEqual, e2))),
+    <e1:Exp> ">=" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::GreaterEqual, e2))),
+    #[precedence(level="7")] #[assoc(side="left")]
+    <e1:Exp> "==" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Equals, e2))),
+    <e1:Exp> "!=" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::NotEqual, e2))),
+    #[precedence(level="8")] #[assoc(side="left")]
+    <e1:Exp> "&" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::BitAnd, e2))),
+    #[precedence(level="9")] #[assoc(side="left")]
+    <e1:Exp> "^" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::BitXor, e2))),
+    #[precedence(level="10")] #[assoc(side="left")]
+    <e1:Exp> "|" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::BitOr, e2))),
+    #[precedence(level="11")] #[assoc(side="left")]
+    <e1:Exp> "&&" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::And, e2))),
+    #[precedence(level="12")] #[assoc(side="left")]
+    <e1:Exp> "||" <e2:TopExp> => Exp::Arithmetic(Box::new((e1, Binop::Or, e2))),
+    #[precedence(level="13")] #[assoc(side="right")]
+    <e1:Exp> "?" <e2:MidExp> ":" <e3:TopExp> => Exp::Ternary(Box::new((e1, e2, e3))),
+    #[precedence(level="14")]
+    TopExp,
+}
+
+pub MidExp: Exp<'a> = {
     <Exp>,
 }
 pub Block: Block<'a> = {
 "{" <stmts:Statement*> "}" => Block::Block(stmts),
 }
 
-pub Param: Param<'a> = {
-    <t:Type> <name:"ident"> => Param::Param(t, name),
+pub Param: Val<'a> = {
+    <t:Type> <name:"ident"> => Val {t, name},
 }
 
-pub ParamListFollow: Param<'a> = {
+pub ParamListFollow: Val<'a> = {
     "," <param:Param> => param,
 }
 
 pub ParamList: ParamList<'a> = {
-    "(" ")" => ParamList::ParamList(Vec::new()),
-    "(" <param:Param> <mut paramlistfollow:ParamListFollow*> ")" => {paramlistfollow.insert(0, param); ParamList::ParamList(paramlistfollow)},
+    "(" ")" => ParamList::Params(Vec::new()),
+    "(" <param:Param> <mut paramlistfollow:ParamListFollow*> ")" => {paramlistfollow.insert(0, param); ParamList::Params(paramlistfollow)},
 }
 
 pub ArgListFollow: Exp<'a> = {
@@ -219,16 +251,24 @@ pub Call: Call<'a> = {
     "print" <args:ArgList> => Call::Print(args),
     "read" <args:ArgList> => Call::Read(args),
     "flush" <args:ArgList> => Call::Flush(args),
+    "alloc" <args:ArgList> => Call::Alloc(args),
+    "alloc_array" <args:ArgList> => Call::AllocA(args),
     <name:"ident"> <args:ArgList> => Call::Func(name, args),
 } 
 
-pub Function: Function<'a> = {
-    <t:Type> <name:"ident"> <paramlist:ParamList> <block:Block> => Function::Function(t, name, paramlist, block),
+pub Program: Program<'a> = {
+    <elems:ProgramElem*> => Program::Program(elems),
 }
 
-pub Program: Program<'a> = {
-    <functions:Function*> => Program::Program(functions),
+pub ProgramElem: ProgramElem<'a> = {
+    <t:Type> <name:"ident"> <paramlist:ParamList> <block:Block> => ProgramElem::Func(Function {t, name, params: paramlist.into_params(), cmds: block.into_statements()}),
+    "struct" <name:"ident"> "{" <fields:Field*> "}" ";" => ProgramElem::Struct(Struct {name, fields}),
 }
+
+pub Field: Val<'a> = {
+    <t:Type> <name:"ident"> ";" => Val {t, name},
+}
+
 
 
 

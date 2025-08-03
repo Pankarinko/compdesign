@@ -2,7 +2,7 @@ use std::{iter, process::exit};
 
 use ast::{Exp, Type};
 
-use crate::ast::{self, Asnop, Binop, Call, Lvalue, Simp, Statement};
+use crate::ast::{self, Asnop, Binop, Call, Ident, Simp, Statement};
 #[derive(Debug, Clone)]
 pub enum Abs<'a> {
     ASGN(&'a [u8], Exp<'a>),
@@ -144,7 +144,7 @@ pub fn translate_statement<'a>(
     }
 }
 
-fn map_asnop<'a>(lvalue: Lvalue<'a>, asnop: Asnop, exp: Exp<'a>) -> Exp<'a> {
+fn map_asnop<'a>(lvalue: Ident<'a>, asnop: Asnop, exp: Exp<'a>) -> Exp<'a> {
     match asnop {
         Asnop::APlus => Exp::Arithmetic(Box::new((
             Exp::Ident(lvalue.get_ident_lvalue()),

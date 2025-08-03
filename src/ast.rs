@@ -1,3 +1,40 @@
+// Structs
+
+#[derive(Debug, Clone)]
+pub struct Val<'a> {
+    pub t: Type<'a>,
+    pub name: &'a [u8],
+}
+
+#[derive(Debug, Clone)]
+pub struct Struct<'a> {
+    pub name: &'a [u8],
+    pub fields: Vec<Val<'a>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Function<'a> {
+    pub t: Type<'a>,
+    pub name: &'a [u8],
+    pub params: Vec<Val<'a>>,
+    pub cmds: Vec<Statement<'a>>,
+}
+
+// Enums
+
+#[derive(Debug, Clone)]
+pub enum Block<'a> {
+    Block(Vec<Statement<'a>>),
+}
+
+impl<'a> Block<'a> {
+    pub fn into_statements(self) -> Vec<Statement<'a>> {
+        match self {
+            Block::Block(statements) => statements,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Statement<'a> {
     Simp(Simp<'a>),
@@ -5,16 +42,19 @@ pub enum Statement<'a> {
     Block(Block<'a>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Type {
+#[derive(Debug, Clone, PartialEq)]
+pub enum Type<'a> {
     Int,
     Bool,
+    Struct(&'a [u8]),
+    Pointer(Box<Type<'a>>),
+    Array(Box<Type<'a>>),
 }
 
 #[derive(Debug, Clone)]
 pub enum Decl<'a> {
-    Declare(Type, &'a [u8]),
-    Assign((Type, &'a [u8], Exp<'a>)),
+    Declare(Type<'a>, &'a [u8]),
+    Assign((Type<'a>, &'a [u8], Exp<'a>)),
 }
 #[derive(Debug, Clone)]
 pub enum Simp<'a> {
@@ -26,14 +66,10 @@ pub enum Simp<'a> {
 #[derive(Debug, Clone)]
 pub enum Lvalue<'a> {
     Ident(&'a [u8]),
-}
-
-impl<'a> Lvalue<'a> {
-    pub fn get_ident_lvalue(&self) -> &'a [u8] {
-        match self {
-            Lvalue::Ident(ident) => ident,
-        }
-    }
+    SField((Box<Lvalue<'a>>, &'a [u8])),
+    PField((Box<Lvalue<'a>>, &'a [u8])),
+    Deref(Box<Lvalue<'a>>),
+    ArrElem((Box<Lvalue<'a>>, Exp<'a>)),
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +86,7 @@ pub enum Control<'a> {
 pub enum Exp<'a> {
     True,
     False,
+    Null,
     Intconst(i32),
     Ident(&'a [u8]),
     Arithmetic(Box<(Exp<'a>, Binop, Exp<'a>)>),
@@ -58,6 +95,10 @@ pub enum Exp<'a> {
     BitNot(Box<Exp<'a>>),
     Ternary(Box<(Exp<'a>, Exp<'a>, Exp<'a>)>),
     Call(Call<'a>),
+    SField((Box<Exp<'a>>, &'a [u8])),
+    PField((Box<Exp<'a>>, &'a [u8])),
+    Deref(Box<Exp<'a>>),
+    ArrElem(Box<(Exp<'a>, Exp<'a>)>),
 }
 
 #[derive(Debug, Clone)]
@@ -97,83 +138,21 @@ pub enum Asnop {
 }
 #[derive(Debug, Clone)]
 pub enum Program<'a> {
-    Program(Vec<Function<'a>>),
+    Program(Vec<ProgramElem<'a>>),
 }
 
 impl<'a> Program<'a> {
-    pub fn into_functions(&self) -> &Vec<Function<'a>> {
+    pub fn get_elems(&self) -> &Vec<ProgramElem<'a>> {
         match self {
-            Program::Program(func) => func,
+            Program::Program(e) => e,
         }
     }
 }
 
 #[derive(Debug, Clone)]
-pub enum Function<'a> {
-    Function(Type, &'a [u8], ParamList<'a>, Block<'a>),
-}
-
-impl<'a> Function<'a> {
-    pub fn get_params(&self) -> &Vec<Param<'a>> {
-        match self {
-            Function::Function(_, _, ParamList::ParamList(params), _) => params,
-        }
-    }
-
-    pub fn get_block(self) -> Block<'a> {
-        match self {
-            Function::Function(_, _, _, block) => block,
-        }
-    }
-
-    pub fn get_name(&self) -> &'a [u8] {
-        match self {
-            Function::Function(_, name, _, _) => name,
-        }
-    }
-
-    pub fn get_type(&self) -> &Type {
-        match self {
-            Function::Function(t, _, _, _) => t,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum ParamList<'a> {
-    ParamList(Vec<Param<'a>>),
-}
-
-#[derive(Debug, Clone)]
-pub enum Param<'a> {
-    Param(Type, &'a [u8]),
-}
-
-impl<'a> Param<'a> {
-    pub fn get_name(&self) -> &'a [u8] {
-        match self {
-            Param::Param(_, name) => name,
-        }
-    }
-
-    pub fn get_type(&self) -> &Type {
-        match self {
-            Param::Param(t, _) => t,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum Block<'a> {
-    Block(Vec<Statement<'a>>),
-}
-
-impl<'a> Block<'a> {
-    pub fn into_statements(self) -> Vec<Statement<'a>> {
-        match self {
-            Block::Block(statements) => statements,
-        }
-    }
+pub enum ProgramElem<'a> {
+    Struct(Struct<'a>),
+    Func(Function<'a>),
 }
 
 #[derive(Debug, Clone)]
@@ -181,7 +160,22 @@ pub enum Call<'a> {
     Print(ArgList<'a>),
     Read(ArgList<'a>),
     Flush(ArgList<'a>),
+    Alloc(ArgList<'a>),
+    AllocA(ArgList<'a>),
     Func(&'a [u8], ArgList<'a>),
+}
+
+#[derive(Debug, Clone)]
+pub enum ParamList<'a> {
+    Params(Vec<Val<'a>>),
+}
+
+impl<'a> ParamList<'a> {
+    pub fn into_params(self) -> Vec<Val<'a>> {
+        match self {
+            ParamList::Params(params) => params,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -191,12 +185,6 @@ pub enum ArgList<'a> {
 
 impl<'a> ArgList<'a> {
     pub fn get_args(&self) -> &Vec<Exp<'a>> {
-        match self {
-            ArgList::Args(args) => args,
-        }
-    }
-
-    pub fn into_args(self) -> Vec<Exp<'a>> {
         match self {
             ArgList::Args(args) => args,
         }
